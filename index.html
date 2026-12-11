@@ -1342,8 +1342,8 @@ footer.band-deep .wrap{align-items:center}
       </div>
     </div>
 
-    <div class="wrap parts recent" id="recent-parts">
-      <h3 class="parts-title">Recent parts</h3>
+    <div class="wrap parts recent" id="industrial-cranes">
+      <h3 class="parts-title">Industrial cranes</h3>
       <ul class="recent-grid">
           <li><figure><img src="images/recent-parts/gantry-crane-model.jpg" alt="Single Gantry Crane: Yellow 3D printed gantry crane with blue hoist trolley, hook and wheeled legs" loading="lazy" width="1000" height="862"><figcaption>Single Gantry Crane</figcaption></figure></li>
           <li><figure><img src="images/recent-parts/bridge-crane-model.jpg" alt="SGEOT Crane: Yellow 3D printed bridge crane beam with hoist on grey columns" loading="lazy" width="1000" height="862"><figcaption>SGEOT Crane</figcaption></figure></li>
@@ -1351,6 +1351,21 @@ footer.band-deep .wrap{align-items:center}
           <li><figure><img src="images/recent-parts/overhead-crane-on-columns.jpg" alt="DGEOT Crane: 3D printed double-girder overhead crane on grey support columns" loading="lazy" width="937" height="1000"><figcaption>DGEOT Crane</figcaption></figure></li>
           <li><figure><img src="images/recent-parts/double-girder-gantry-crane.jpg" alt="Double Gantry Crane: Yellow 3D printed double-girder gantry crane with wheels" loading="lazy" width="750" height="1000"><figcaption>Double Gantry Crane</figcaption></figure></li>
       </ul>
+    </div>
+
+    <div class="wrap parts recent" id="recent-parts">
+      <h3 class="parts-title">Recent parts</h3>
+      <div class="recent-marquee">
+      <ul class="recent-grid recent-photos">
+          <li><figure><img src="images/recent-parts/paper-towel-stand.jpg" alt="Paper Towel Stand: Grey 3D printed paper towel stand with a round base and slotted top" loading="lazy" width="843" height="900"></figure></li>
+          <li><figure><img src="images/recent-parts/white-bin.jpg" alt="Utility Bin: White 3D printed bin with a small side pin" loading="lazy" width="841" height="900"></figure></li>
+          <li><figure><img src="images/recent-parts/round-base-plate.jpg" alt="Round Base Plate: Grey 3D printed round base plate with a centre hole" loading="lazy" width="841" height="900"></figure></li>
+          <li><figure><img src="images/recent-parts/cushion-block.jpg" alt="Cushion Block: White 3D printed rounded block with an arched cable opening" loading="lazy" width="863" height="900"></figure></li>
+          <li><figure><img src="images/recent-parts/blue-trays.jpg" alt="Serving Trays: Pair of blue 3D printed shallow trays with raised rims" loading="lazy" width="841" height="900"></figure></li>
+          <li><figure><img src="images/recent-parts/handled-mugs.jpg" alt="Handled Mugs: Pair of white and blue 3D printed cylinders with rectangular handles" loading="lazy" width="841" height="900"></figure></li>
+          <li><figure><img src="images/recent-parts/divider-base.jpg" alt="Divider Base: Grey 3D printed round base with tall dividers and curved locating ribs" loading="lazy" width="841" height="900"></figure></li>
+      </ul>
+      </div>
     </div>
   </section>
 
@@ -1595,14 +1610,27 @@ const MAX_MB = 10;                            // FormSubmit allows 10 MB of atta
     if (!v('name') || !/^\S+@\S+\.\S+$/.test(v('email')) || !v('message')) { say('Please fill in your name, a valid email and the project details.'); return; }
     if (total() > MAX) { say('Your files total ' + fmt(total()) + ', over the ' + MAX_MB + ' MB limit. Remove some files, or email large files to ' + OWNER_EMAIL + '.'); return; }
     sendBtn.disabled = true; sendBtn.textContent = 'Sending...';
+    const data = { name: v('name'), email: v('email'), phone: v('phone'), service: v('service'), material: v('material'), thickness: v('thickness'), quantity: v('quantity'), message: v('message') };
+    const subj = 'New ' + (data.service === '3D printing' ? '3D Print' : 'Quote') + ' Request - HYPERTECH ENGINEERING';
+    const mailFallback = () => 'mailto:' + OWNER_EMAIL + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(Object.entries(data).map(([k, x]) => k + ': ' + x).join('\n'));
+    const fail = (why) => { status.hidden = false; status.textContent = ''; status.append('We could not send your request' + (why ? ' (' + why + ')' : '') + '. Please ');
+      const a = document.createElement('a'); a.href = mailFallback(); a.textContent = 'click here to email us instead'; status.append(a, ' or write to ' + OWNER_EMAIL + '.'); };
     try {
-      await post({ name: v('name'), email: v('email'), phone: v('phone'), service: v('service'), material: v('material'), thickness: v('thickness'), quantity: v('quantity'), message: v('message'),
-        _subject: 'New ' + (v('service') === '3D printing' ? '3D Print' : 'Quote') + ' Request - HYPERTECH ENGINEERING' + (files.length ? ' (' + files.length + ' file' + (files.length > 1 ? 's' : '') + ')' : ''),
-        _replyto: v('email'), _template: 'table', _captcha: 'false' });
-      say('Thanks, ' + v('name') + '. Your request has been sent and we will reply by email.');
+      // 1) Text details go by AJAX so we get a real success/failure answer (the hidden-iframe post below can never tell us).
+      let res, json = {};
+      try {
+        res = await fetch('https://formsubmit.co/ajax/' + OWNER_EMAIL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(Object.assign({}, data, { _subject: subj + (files.length ? ' (' + files.length + ' file' + (files.length > 1 ? 's' : '') + ' to follow)' : ''), _replyto: data.email, _template: 'table', _captcha: 'false' })) });
+        json = await res.json().catch(() => ({}));
+      } catch (netErr) { fail('no connection'); return; }
+      if (!res.ok || String(json.success) !== 'true') { fail(json.message ? String(json.message).slice(0, 140) : 'server error'); return; }
+      // 2) Attachments (AJAX cannot carry files) go as a second email from a normal form post.
+      if (files.length) { try { await post({ name: data.name, email: data.email, phone: data.phone, message: 'Attachments for the quote request from ' + data.name + ' (' + data.email + '). Details were sent in the previous email.',
+        _subject: 'Attachments - ' + subj + ' - ' + data.name, _replyto: data.email, _template: 'table', _captcha: 'false' }); } catch (e2) { /* details already delivered */ } }
+      say('Thanks, ' + data.name + '. Your request has been sent and we will reply by email.');
       form.reset(); files = []; render();
     } catch (err) {
-      say('The request could not be sent from here. Please email your files to ' + OWNER_EMAIL + '.');
+      fail('');
     } finally { sendBtn.disabled = false; sendBtn.textContent = 'Send quote request'; }
   });
 })();
@@ -1794,6 +1822,18 @@ const MAX_MB = 10;                            // FormSubmit allows 10 MB of atta
   g.dataset.loop = '1'; g.classList.add('is-marquee');
 })();
 </script>
+<script>
+/* recent parts: duplicate the cards once so the continuous scroll loops seamlessly */
+(function () {
+  var g = document.querySelector('.recent-photos'); if (!g || g.dataset.loop) return;
+  Array.prototype.slice.call(g.children).forEach(function (li) {
+    var c = li.cloneNode(true); c.setAttribute('aria-hidden', 'true');
+    Array.prototype.forEach.call(c.querySelectorAll('img'), function (im) { im.alt = ''; im.removeAttribute('loading'); });
+    g.appendChild(c);
+  });
+  g.dataset.loop = '1'; g.classList.add('is-marquee');
+})();
+</script>
 <style>
 .parts-grid img,.recent-grid img{cursor:zoom-in}
 .p3d-art,.cad-art{margin-inline:auto}
@@ -1810,6 +1850,16 @@ const MAX_MB = 10;                            // FormSubmit allows 10 MB of atta
 @media (max-width:760px){.recent-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
 @media (max-width:520px){.recent-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:none}.recent-grid figure{border-radius:14px}.recent-grid img{aspect-ratio:4/3}.recent-grid figcaption{padding:9px 6px;font-size:.8rem}}
 @media (max-width:520px){.recent{padding-block:28px 40px}}
+.recent-marquee{overflow:hidden;padding:6px 0 26px;margin-bottom:-20px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.recent-photos{display:flex;gap:0;width:max-content;max-width:none;will-change:transform}
+.recent-photos li{flex:none;width:150px;margin-right:14px}
+.recent-photos img{aspect-ratio:1/1;object-fit:cover}
+.recent-photos.is-marquee{animation:recentScroll 45s linear infinite}
+@keyframes recentScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (hover:hover){.recent-marquee:hover .recent-photos.is-marquee{animation-play-state:paused}}
+@media (max-width:520px){.recent-photos li{width:118px;margin-right:10px}.recent-photos.is-marquee{animation-duration:38s}}
+@media (prefers-reduced-motion:reduce){.recent-marquee{overflow-x:auto}.recent-photos.is-marquee{animation:none}}
+#industrial-cranes{padding-bottom:0}
 #img-lb{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(8,20,32,.88);padding:24px}
 #img-lb.open{display:flex}
 #img-lb img{max-width:min(92vw,900px);max-height:88vh;width:auto;height:auto;border-radius:10px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}
